@@ -1,0 +1,22 @@
+# Build context is the repository root.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props ./
+COPY backend/MedGraph.API/MedGraph.API.csproj backend/MedGraph.API/
+COPY backend/MedGraph.Infrastructure/MedGraph.Infrastructure.csproj backend/MedGraph.Infrastructure/
+COPY backend/MedGraph.Modules/MedGraph.Modules.csproj backend/MedGraph.Modules/
+COPY backend/MedGraph.Shared/MedGraph.Shared.csproj backend/MedGraph.Shared/
+RUN dotnet restore backend/MedGraph.API/MedGraph.API.csproj
+COPY backend/ backend/
+RUN dotnet publish backend/MedGraph.API/MedGraph.API.csproj -c Release -o /app --no-restore
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    DOTNET_EnableDiagnostics=0
+USER $APP_UID
+EXPOSE 8080
+HEALTHCHECK --interval=20s --timeout=6s --start-period=20s --retries=3 \
+  CMD ["dotnet", "MedGraph.API.dll", "--healthcheck"]
+ENTRYPOINT ["dotnet", "MedGraph.API.dll"]

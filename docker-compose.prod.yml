@@ -1,0 +1,63 @@
+# Production settings, applied on top of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production up -d --build
+# Only the web server is reachable from outside. See docs/DEPLOYMENT.md.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    restart: "no"
+    # The migrate step runs once and exits; it serves nothing to check.
+    healthcheck:
+      disable: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  api:
+    ports: !reset []
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # "localhost" is used by the container health check.
+      AllowedHosts: "${SERVER_NAME:?set SERVER_NAME in .env.production};localhost"
+      Cors__AllowedOrigins__0: "https://${SERVER_NAME}"
+      ForwardedHeaders__KnownNetwork: ${DOCKER_SUBNET:-172.31.250.0/24}
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: ${API_MEMORY:-768m}
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    ports: !override
+      - "${HTTP_PORT:-80}:8080"
+      - "${HTTPS_PORT:-443}:8443"
+    environment:
+      SERVER_NAME: ${SERVER_NAME}
+      # Empty for the standard port; ":8443" style when HTTPS_PORT differs.
+      HTTPS_PORT_SUFFIX: ${HTTPS_PORT_SUFFIX:-}
+    volumes:
+      - ./deployment/nginx/production.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_CERT_DIR:?set TLS_CERT_DIR in .env.production}:/etc/nginx/tls:ro
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: ${WEB_MEMORY:-128m}
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${DOCKER_SUBNET:-172.31.250.0/24}

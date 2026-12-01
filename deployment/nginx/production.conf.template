@@ -1,0 +1,47 @@
+# Rendered at start-up: only variables defined in the container environment are replaced.
+
+# Requests for any other host name are dropped.
+server {
+    listen 8080 default_server;
+    listen 8443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location / {
+        return 444;
+    }
+}
+
+server {
+    listen 8080;
+    server_name ${SERVER_NAME};
+    server_tokens off;
+
+    location / {
+        return 301 https://${SERVER_NAME}${HTTPS_PORT_SUFFIX}$request_uri;
+    }
+}
+
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${SERVER_NAME};
+
+    ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:tls:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # Browsers will insist on HTTPS for this host for a year once they have seen this.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    include /etc/nginx/medgraph/medgraph.conf;
+}
