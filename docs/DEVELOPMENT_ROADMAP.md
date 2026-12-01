@@ -4,22 +4,22 @@ Phases run in order. A phase starts only after the previous one is verified and 
 
 | Phase | State |
 |---|---|
-| 0 Discovery and planning | Documents drafted, **awaiting approval** |
-| 1 Foundation | Not started |
-| 2 Knowledge management | Not started |
-| 3 Knowledge graph | Not started |
-| 4 Learning experience | Not started |
-| 5 Quality | Not started |
-| 6 Deployment | Not started |
+| 0 Discovery and planning | Done |
+| 1 Foundation | Done |
+| 2 Knowledge management | Done except **media (images)** and the demo content import |
+| 3 Knowledge graph | Done |
+| 4 Learning experience | Done |
+| 5 Quality | Reviewed ([QA report](QA_REPORT.md)). Open: accessibility audit, other browsers and devices, concurrent-user load |
+| 6 Deployment | Configuration, scripts and documentation ready and verified locally. **Not deployed**: needs a host, domain and certificate ([guide](DEPLOYMENT.md)) |
 | 7 AI expansion | Out of MVP |
 
 ## Prerequisites before Phase 1
 
-- [ ] Approve Phase 0 documents and decisions D1–D4.
-- [ ] Install the .NET 10 SDK.
+- [ ] Confirm decisions D1–D4.
+- [x] Install the .NET 10 SDK.
 - [ ] Upgrade Node.js to ≥ 22.22 or a current LTS (or stay on React Router 7).
-- [ ] Start Docker Desktop and confirm `docker info` succeeds.
-- [ ] Initialise git with a `.gitignore` before the first code (`main` plus feature branches).
+- [x] Start Docker Desktop and confirm `docker info` succeeds.
+- [x] Initialise git with a `.gitignore` (`main` plus feature branches).
 
 ## Every phase
 
@@ -90,6 +90,16 @@ Deploying to a real server requires the owner's explicit approval and target det
 
 Only on explicit request. Needs source licences that permit AI use, evaluation of answer quality, and human
 review of all generated content.
+
+## Known gaps
+
+- Selection lists (specialties, topics) show the first 100 entries.
+- Leaving an editor through in-app links does not warn about unsaved text (closing or reloading the page does).
+- Highlighting works with a pointer or keyboard text selection within one paragraph.
+
+- Library search sorts by title or date, not relevance.
+- Refresh tokens are never purged.
+- Reviewers may verify a source they created; only content approval enforces independence.
 
 ## Technical risks
 

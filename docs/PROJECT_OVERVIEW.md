@@ -1,6 +1,6 @@
 # MedGraph — Project Overview
 
-Status: **Phase 0 (discovery and planning)**. No application code exists yet.
+Status: **MVP features implemented, not yet deployed** (see the [roadmap](DEVELOPMENT_ROADMAP.md)).
 Last updated: 2026-12-01.
 
 ## 1. Vision
@@ -81,11 +81,18 @@ These were needed to complete the design. Please confirm or correct them.
 
 1. A version cannot be published without at least one reference.
 2. A relationship cannot be published without at least one reference and a reviewer decision.
-3. Seed and imported content enters as **unapproved**. No script may mark content published.
+   Reviewers may publish several items in one action only after seeing each in full and confirming they checked it; every
+   item still gets its own review record.
+3. Seed and imported content enters as **unapproved**. No script may mark content published. **One exception, approved
+   2026-12-01:** `content/demo.mjs` publishes its own fictional, non-medical `[DEMO]` data on a local computer, through a
+   temporary reviewer account named as automatic and deactivated afterwards.
 4. References are entered from the source itself. DOIs, authors and dates are never invented; unknown fields stay empty.
 5. Each published version records its approver, publication date and next review date.
 6. Relationships state their certainty: established, context-dependent, or uncertain.
 7. AI-generated content (future) stays unapproved until a qualified person reviews it.
+8. **Exception, approved 2026-12-01:** an administrator may let signed-in users read lessons that are still waiting for
+   review, and their proposed relationships as a graph, in a separate read-only area that warns on every page. Off by default. It approves and publishes nothing,
+   and the library, knowledge graph, quizzes and progress never include them. Intended for trials, not for real students.
 
 ### Source licensing
 
@@ -98,7 +105,12 @@ OpenStax *Anatomy and Physiology 2e* is a natural candidate for the demo domain,
 
 So it must not be fed to an AI to produce seed content, it cannot support a commercial product without
 permission, and it would need permission before any Phase 7 retrieval feature. It can still be cited as a
-reference by human authors. No other source has been licence-checked yet.
+reference by human authors. The starter drafts in [content/](../content/README.md) summarise CDC and WHO web pages in new wording. The terms of
+those pages have **not** been checked.
+
+`content/anatomy.mjs` copies names and definitions unchanged from the Uberon `human-view` ontology, whose licence is
+CC BY 3.0 (checked 2026-12-01 on the OBO Foundry page and in the project repository). No other source has been
+licence-checked for import.
 
 ## 8. Documents
 
@@ -110,3 +122,5 @@ reference by human authors. No other source has been licence-checked yet.
 | [API_SPECIFICATION.md](API_SPECIFICATION.md) | REST contracts |
 | [UI_UX_SPECIFICATION.md](UI_UX_SPECIFICATION.md) | Design system and page map |
 | [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) | Phases, acceptance criteria, risks, open decisions |
+| [DEPLOYMENT.md](DEPLOYMENT.md) | Production setup, migrations, backup, smoke checklist |
+| [QA_REPORT.md](QA_REPORT.md) | What was verified, defects fixed, open risks |
