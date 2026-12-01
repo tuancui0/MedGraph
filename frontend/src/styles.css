@@ -1,0 +1,71 @@
+@import '@fontsource-variable/inter';
+@import 'tailwindcss';
+
+/* Design tokens from docs/UI_UX_SPECIFICATION.md */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-navy: #14284b;
+  --color-blue: #1d5fa8;
+  --color-teal: #0b7678;
+  --color-teal-soft: #17a2a4;
+  --color-canvas: #f6f8fb;
+  --color-line: #dce3ec;
+  --color-ink: #172033;
+  --color-muted: #4a5872;
+  --color-success: #1e7b4a;
+  --color-warning: #8a5a00;
+  --color-danger: #b3261e;
+  --shadow-card: 0 1px 3px rgb(20 40 75 / 0.08);
+  --shadow-overlay: 0 12px 32px rgb(20 40 75 / 0.18);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas font-sans text-base text-ink antialiased;
+  }
+  h1, h2, h3 {
+    @apply text-navy;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+/* Lesson text and the editor share one typography. */
+.prose-lesson {
+  font-size: 1.125rem;
+  line-height: 1.7;
+  max-width: 70ch;
+  overflow-wrap: break-word;
+}
+.prose-lesson > * + * { margin-top: 0.9em; }
+.prose-lesson h1, .prose-lesson h2 { font-size: 1.35rem; font-weight: 650; line-height: 1.35; }
+.prose-lesson h3, .prose-lesson h4 { font-size: 1.15rem; font-weight: 650; line-height: 1.4; }
+.prose-lesson ul { list-style: disc; padding-left: 1.4em; }
+.prose-lesson ol { list-style: decimal; padding-left: 1.4em; }
+.prose-lesson blockquote { border-left: 3px solid var(--color-teal-soft); padding-left: 1em; color: var(--color-muted); }
+.prose-lesson pre { overflow-x: auto; background: #eef2f7; border-radius: 8px; padding: 0.8em; font-size: 0.9rem; }
+.prose-lesson a { color: var(--color-blue); text-decoration: underline; }
+.prose-lesson .table-wrap { overflow-x: auto; }
+.prose-lesson table { border-collapse: collapse; min-width: 100%; }
+.prose-lesson th, .prose-lesson td { border: 1px solid var(--color-line); padding: 0.4em 0.7em; text-align: left; vertical-align: top; }
+.prose-lesson th { background: #eef2f7; }
+.prose-lesson mark { border-radius: 2px; color: inherit; }
+.mark-yellow { background: #ffe9a3; }
+.mark-green { background: #bfe8cf; }
+.mark-blue { background: #c4defc; }
+.mark-pink { background: #fbd0e2; }
+.editor .ProseMirror { min-height: 12rem; outline: none; }
+.editor .ProseMirror:focus-visible { outline: none; }
+.editor:focus-within { outline: 3px solid var(--color-blue); outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
