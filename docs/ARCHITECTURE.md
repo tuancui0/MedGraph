@@ -1,6 +1,6 @@
 # MedGraph — Architecture
 
-Status: proposed in Phase 0. Related: [DATABASE_DESIGN.md](DATABASE_DESIGN.md), [API_SPECIFICATION.md](API_SPECIFICATION.md).
+The backend modules (except Media) and the React frontend are implemented. Related: [DATABASE_DESIGN.md](DATABASE_DESIGN.md), [API_SPECIFICATION.md](API_SPECIFICATION.md).
 
 ## 1. Overview
 
@@ -32,12 +32,12 @@ path length ≤ 6) and capped.
 | API docs | Swashbuckle.AspNetCore | Swagger UI, disabled or protected in production |
 | Database | PostgreSQL 18 (`pgvector/pgvector` image) | Extensions: `pg_trgm`, `unaccent`; `vector` deferred to Phase 7 |
 | Frontend | React 19, Vite 8, Tailwind CSS 4 | |
-| TypeScript | **6.0.x**, not 7 | `typescript-eslint` currently declares `<6.1.0` |
-| Routing | React Router (major 7, or 8 after a Node upgrade) | 8.x requires Node ≥ 22.22.0; installed is 22.17.1 |
+| TypeScript | **5.9** | `openapi-typescript` and `typescript-eslint` do not yet accept 7 (the former not 6 either) |
+| Routing | React Router 7 | 8.x requires Node ≥ 22.22.0 |
 | Server state | TanStack Query | |
 | Client state | Zustand, only for auth session and graph view state | |
 | Forms | React Hook Form + Zod | |
-| Graph | Pending decision D1 | See [evaluation](GRAPH_LIBRARY_EVALUATION.md) |
+| Graph | Cytoscape.js 3.35 with `cytoscape-fcose` | MIT; behind the [Graph Adapter](GRAPH_LIBRARY_EVALUATION.md#7-isolation-the-graph-adapter) |
 
 Exact versions are pinned in lock files at Phase 1.
 
@@ -46,7 +46,9 @@ Exact versions are pinned in lock files at Phase 1.
 | Dependency | Reason |
 |---|---|
 | Tiptap | Structured rich-text editing and read-only rendering from JSON, so no raw HTML is stored or injected |
-| openapi-typescript | Generate TypeScript contract types from OpenAPI so both sides stay synchronised |
+| openapi-typescript, openapi-fetch | Types generated from the API contract, and a small client checked against them |
+| lucide-react, @fontsource-variable/inter | Icons, and the self-hosted typeface the design uses |
+| Tiptap table, subscript and superscript extensions | Editing every element the lesson format allows |
 | Serilog | Structured logs |
 | EFCore.NamingConventions | `snake_case` tables and columns |
 | AWSSDK.S3 (when S3 storage is enabled) | Standard S3 client |
@@ -120,7 +122,18 @@ Rules:
    (graph and search), Knowledge exposes a **read-only** published-content query.
 3. A module never references another module's Domain or Application namespace. Contracts hold interfaces and DTOs only, so two modules may use each other's contracts.
 4. Every module records audit entries through the Administration contract.
-5. Architecture tests fail the build on a forbidden namespace reference.
+5. Architecture tests fail the test run on a forbidden namespace reference.
+
+Implementation notes:
+
+- Review records are owned by Knowledge; KnowledgeGraph and Assessment write them through `IReviewLog`.
+- Modules report dashboard counts through `IDashboardContributor`, so Administration reads no other module's tables.
+- Learning and Assessment use each other only through contracts (quiz history one way, scores the other).
+
+- Identity entities derive from the ASP.NET Core Identity store types, the one exception to "Domain depends only on Shared".
+- References declares `IVersionVisibility`, implemented by Knowledge, so it can protect sources cited by published content.
+- Knowledge also uses Identity (display names) and Specialties contracts; Specialties uses `IKnowledgeLookup` for topic lessons.
+- The `knowledge_references` to `knowledge_versions` foreign key is configured with the version entity.
 
 ## 6. Content workflow
 
@@ -180,12 +193,19 @@ MinIO's community repository is reported archived in 2026, so it is not the defa
 | Compose service | Notes |
 |---|---|
 | `db` | PostgreSQL + pgvector, named volume (PostgreSQL 18 images mount `/var/lib/postgresql`), health check, host port **5433** to avoid the local 5432 |
-| `migrate` | One-shot EF migration bundle and reference-data seeding using the schema-owner database role; `api` waits for success and connects with a restricted role |
+| `migrate` | The API image run with `--migrate`: applies migrations and reference data using the schema-owner role, then grants the restricted role. `api` waits for success |
 | `api` | Non-root container, health endpoints |
-| `web` | Nginx serving the build and proxying `/api`; TLS and security headers in production |
+| `web` | Unprivileged Nginx serving the frontend build and proxying `/api`, with a content security policy; TLS and HSTS in production. JSON is never compressed there, because that would weaken ETags |
 
-Configuration comes from environment variables. `.env` is git-ignored; `.env.example` has placeholders only.
+Production settings are in `docker-compose.prod.yml`; see [DEPLOYMENT.md](DEPLOYMENT.md). Configuration comes from environment variables. `.env` is git-ignored; `.env.example` has placeholders only.
 The API refuses to start in production with a missing or weak signing key.
+
+## Frontend
+
+`src/api` holds the only HTTP client (token attach, single-flight refresh serialised across tabs, problem details to
+`ApiError`). Server data lives in TanStack Query; only the session and toasts are global client state. List filters
+and graph queries live in the address. Lesson text is rendered to React elements from an allow-list, never as HTML.
+Pages load on demand, and the graph library and editor download only when used.
 
 ## 9. Testing
 

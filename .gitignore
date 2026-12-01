@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+
+# Frontend
+node_modules/
+dist/
+test-results/
+playwright-report/
+
+# Secrets and local data
+.env
+.env.*
+!.env.example
+!.env.production.example
+
+# Backups and certificates
+backups/
+*.pem
+*.dump
+appsettings.*.local.json
+storage/

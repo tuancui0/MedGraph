@@ -10,7 +10,8 @@ checked for file presence only.
 
 ## 1. Verdict
 
-**Do not integrate Graph Nexus.** Status: proposed, awaiting the owner's decision (D1).
+**Do not integrate Graph Nexus.** Decided by the project owner on 2026-12-01: MedGraph uses **Cytoscape.js**.
+The branch heads were rechecked that day and had not changed.
 
 ## 2. Provenance and licensing (blocking)
 
@@ -81,26 +82,12 @@ vendor material. A team that holds a KeyLines licence should use the vendor's of
 
 ## 7. Isolation: the Graph Adapter
 
-Whatever is chosen, only `frontend/src/features/graph/adapters/` imports the library (enforced by an ESLint
-`no-restricted-imports` rule).
+Only `frontend/src/features/graph/adapters/` imports the library, enforced by an ESLint rule. The contract is
+MedGraph's own (`GraphRenderer.ts`): `mount, setData, highlight, zoomIn, zoomOut, fit, focus, relayout, resize,
+on('select'|'expand'), destroy`. A pure mapper in `model.ts` turns API DTOs into a view model with no API or
+library types. Filtering happens on the server, so the contract has no visibility method.
 
-```ts
-export interface GraphRenderer {
-  mount(container: HTMLElement, options: GraphViewOptions): void;
-  setData(data: GraphViewModel): void;                  // replace
-  addData(data: GraphViewModel, anchorId: string): void; // neighbour expansion
-  select(nodeId: string | null): void;
-  highlight(nodeIds: string[], edgeIds: string[]): void; // selection and paths
-  setVisibility(filter: GraphVisibilityFilter): void;
-  zoomIn(): void;
-  zoomOut(): void;
-  focus(nodeId: string): void;
-  fit(): void;
-  runLayout(): Promise<void>;
-  on<E extends keyof GraphRendererEvents>(e: E, h: GraphRendererEvents[E]): () => void; // returns unsubscribe
-  destroy(): void;
-}
-```
-
-`GraphViewModel` is produced from API DTOs by a pure, unit-tested mapper. No library types appear outside the adapter.
-This interface is MedGraph's own; it is not the API of any library.
+APIs used were checked against the installed `cytoscape/index.d.ts` and the `cytoscape-fcose` README. Two behaviours
+found in the browser are handled there and in `GraphCanvas.tsx`: the library sets its container to
+`position: relative`, so a wrapper provides the size; and the view is fitted after the layout finishes.
+`cytoscape-fcose` has no type declarations, and its incremental layout requires `quality: 'proof'`.

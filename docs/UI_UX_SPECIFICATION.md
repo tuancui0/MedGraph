@@ -1,6 +1,6 @@
 # MedGraph — UI/UX Specification
 
-Status: proposed in Phase 0. Character: a calm, precise academic product. Reading comes first.
+Status: implemented, except lesson illustrations (the media module is not built). Character: a calm, precise academic product. Reading comes first.
 
 ## 1. Design tokens
 
@@ -55,6 +55,8 @@ R = required in the master prompt.
 | R5 | Subject Detail | `/subjects/:id` | Any | Chapters | 2 |
 | R6 | Chapter Detail | `/chapters/:id` | Any | Topics, progress | 2 |
 | — | Topic | `/topics/:id` | Any | Ordered lessons, quizzes | 2 |
+| — | Unreviewed material | `/unreviewed`, `/unreviewed/:id` | Any, while an administrator allows it | Read-only; warning in English and Vietnamese on every page; no bookmark, progress or highlights. Switch on the administration overview, with confirmation | 5 |
+| — | Unreviewed graph | `/unreviewed/graph` | Any, while allowed | Same canvas and list view as the explorer, with the warning; selecting a concept shows its proposed relationships and lesson link. No search, filters, expansion or paths | 5 |
 | R7 | Knowledge Library | `/knowledge` | Any | Search, filters, pagination (state in URL) | 2 |
 | R8 | Knowledge Detail (lesson reader) | `/knowledge/:slug` | Any | Lesson, references, notes, bookmark, graph link | 2, extended in 4 |
 | R9 | Graph Explorer | `/graph?root=` | Any | Three panes | 3 |
@@ -68,6 +70,7 @@ R = required in the master prompt.
 | R16 | Specialty Management | `/manage/specialties` | Author (specialties and subjects: Admin only) | Tree of specialty → topic with ordering | 2 |
 | R17 | Reference Management | `/manage/references` | Author | Table, form, licence and verification | 2 |
 | — | Review Queue | `/review` | Reviewer | Diff against published version, decision, comment | 2 |
+| — | Review in bulk | `/review/bulk` | Reviewer | Lessons or relationships, 50 per page, each shown in full with citations; select, attest to having read them, publish. Uses the ordinary claim, approve and publish endpoints one item at a time; failures are listed. Relationships wait until both concepts are published | 5 |
 | — | Relationship Management | `/manage/relations` | Author | Table, form with evidence | 3 |
 | — | Quiz Management | `/manage/quizzes`, `/:id/edit` | Author | Quiz and question builder | 4 |
 | — | User Management | `/admin/users` | Admin | Roles, reviewer permission, status | 2 |
@@ -111,15 +114,16 @@ Order: title, type and specialties → summary → learning objectives → intro
 key concepts → illustrations (alt text, caption, attribution) → related knowledge → references →
 review dates and educational notice.
 
-Desktop: table of contents left, content centre, notes and actions right. Selecting text offers
+Table of contents on wide screens (≥ 1536 px), content centre, notes and actions right. Selecting text offers
 highlight. "Mark as completed" sits at the end and in the action rail.
 
 ## 7. Responsive behaviour
 
 | Width | Navigation | Graph Explorer | Lesson |
 |---|---|---|---|
-| ≥ 1280 | Fixed sidebar | Three panes | Three columns |
-| 1024–1279 | Collapsed sidebar | Filters collapsible, details panel | Content + rail |
+| ≥ 1536 | Fixed sidebar | Three panes | Three columns |
+| 1280–1535 | Fixed sidebar | Filters and canvas; details slide in | Content + rail |
+| 1024–1279 | Drawer | Filters and canvas; details slide in | Content + rail |
 | 768–1023 | Drawer | Canvas; filters and details as drawers | Single column |
 | < 768 | Drawer | Canvas; details as bottom sheet, list view offered | Single column |
 

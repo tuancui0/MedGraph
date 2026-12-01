@@ -1,7 +1,6 @@
 # MedGraph — Database Design
 
-Status: proposed in Phase 0. Entity classes, EF Core configurations, migrations and seeders are written
-from this document starting in Phase 1. PostgreSQL 18.
+PostgreSQL 18. **Implemented:** every table below except media (eight EF migrations, see section 5).
 
 ## 1. Conventions
 
@@ -10,9 +9,9 @@ from this document starting in Phase 1. PostgreSQL 18.
 | Names | `snake_case`, plural tables. `references` is a reserved word, so the table is `reference_sources` |
 | Keys | `id uuid` primary key on every table, generated in the application with `Guid.CreateVersion7()`. Join tables also have `id` plus a unique constraint on the pair. Identity's composite-key tables keep Identity's keys |
 | Timestamps | `created_at`, `updated_at` as `timestamptz` (UTC) on every table, set by a save interceptor |
-| Soft delete | `deleted_at timestamptz null` on: users, specialties, subjects, chapters, topics, knowledge_items, reference_sources, media_assets, quizzes, questions, notes. EF global query filters; unique indexes are partial (`where deleted_at is null`) |
+| Soft delete | `deleted_at` on taxonomy nodes and reference_sources (later: media, quizzes, questions, notes). Concepts use `archived_at`. Users are deactivated with `is_active`. Unique indexes are partial |
 | Immutable | knowledge_versions (once out of Draft), content_reviews, quiz_attempts after submission, audit_logs |
-| Enums | `text` with a `check` constraint. User-configurable vocabularies are tables |
+| Enums | `text` with the C# member name (for example `UnderReview`) and a `check` constraint. Lower-case values shown below for unbuilt tables are provisional. User-configurable vocabularies are tables |
 | Concurrency | `xmin` as row version |
 | Deletes | Foreign keys are `restrict` by default; `cascade` only for pure children (options, answers, aliases, tokens, join rows) |
 
@@ -87,7 +86,7 @@ erDiagram
 
 | Table | Columns | Constraints and indexes |
 |---|---|---|
-| users | email, normalized_email, password_hash, display_name, is_active, is_medical_reviewer, last_login_at?, deleted_at?, Identity columns | unique normalized_email (all rows) |
+| users | email, normalized_email, password_hash, display_name, is_active, is_medical_reviewer, last_login_at?, Identity columns | unique normalized_email |
 | roles | name, normalized_name | unique normalized_name |
 | user_roles | user_id, role_id | PK (user_id, role_id) |
 | refresh_tokens | user_id, token_hash, family_id, expires_at, used_at?, revoked_at?, replaced_by_id?, user_agent? | unique token_hash; index (user_id), (family_id) |
@@ -98,10 +97,10 @@ Identity's claim, login and token tables are mapped with the same naming.
 
 | Table | Columns | Constraints and indexes |
 |---|---|---|
-| specialties | name, slug, description?, color_token?, icon?, sort_order, deleted_at? | unique slug, unique lower(name) among live rows |
-| subjects | specialty_id, name, slug, description?, sort_order, deleted_at? | unique (specialty_id, slug); index (specialty_id, sort_order) |
-| chapters | subject_id, title, slug, summary?, sort_order, deleted_at? | unique (subject_id, slug) |
-| topics | chapter_id, title, slug, summary?, sort_order, deleted_at? | unique (chapter_id, slug) |
+| specialties | name, normalized_name, slug, description?, color_token?, icon?, sort_order, deleted_at? | unique slug; unique normalized_name (live rows) |
+| subjects | specialty_id, name, normalized_name, slug, description?, sort_order, deleted_at? | unique (specialty_id, slug) and (specialty_id, normalized_name) (live rows) |
+| chapters | subject_id, name, normalized_name, slug, description?, sort_order, deleted_at? | as subjects, per subject |
+| topics | chapter_id, name, normalized_name, slug, description?, sort_order, deleted_at? | as subjects, per chapter |
 | topic_knowledge_items | topic_id, knowledge_item_id, sort_order | unique (topic_id, knowledge_item_id) |
 
 A node with live children cannot be archived until they are moved or archived.
@@ -110,12 +109,13 @@ A node with live children cannot be archived until they are moved or archived.
 
 | Table | Columns | Constraints and indexes |
 |---|---|---|
-| knowledge_types | code, name, description?, color_token, icon, is_active | unique code |
-| knowledge_items | knowledge_type_id, slug, canonical_name, normalized_name, current_published_version_id?, archived_at?, created_by, deleted_at? | unique slug; unique (knowledge_type_id, normalized_name) among live rows; trigram GIN on normalized_name; FK to version is deferrable |
+| knowledge_types | code, normalized_code, name, description?, color_token, icon, is_active | unique normalized_code |
+| knowledge_items | knowledge_type_id, slug, canonical_name, normalized_name, current_published_version_id?, archived_at?, created_by | unique slug (all rows); unique (knowledge_type_id, normalized_name) where not archived; trigram GIN on normalized_name |
 | knowledge_aliases | knowledge_item_id, alias, normalized_alias | unique (knowledge_item_id, normalized_alias); trigram GIN |
-| knowledge_versions | knowledge_item_id, version_number, status, title, summary, content `jsonb`, content_schema_version, search_vector, change_note?, origin (`human`,`import`,`ai`), created_by, contributor_ids `uuid[]`, submitted_at?, approved_by?, approved_at?, published_by?, published_at?, review_due_at? | unique (knowledge_item_id, version_number); partial unique (knowledge_item_id) where status in (Draft, Submitted, UnderReview, Approved); partial unique (knowledge_item_id) where status = Published; GIN on search_vector; check approved_by not in contributor_ids; check published rows have approved_by and published_at |
+| knowledge_versions | knowledge_item_id, version_number, status, title, summary, content `jsonb`, content_schema_version, search_title, search_summary, search_body, search_vector (generated), change_note?, origin (`Human`,`Import`,`Ai`), created_by, contributor_ids `uuid[]`, submitted_at?, approved_by?, approved_at?, published_by?, published_at?, review_due_at? | unique (knowledge_item_id, version_number); one open and one published version per item (partial unique); GIN on search_vector; checks: approver not a contributor, published rows are approved |
 | knowledge_specialties | knowledge_item_id, specialty_id, is_primary | unique pair; partial unique (knowledge_item_id) where is_primary |
-| content_reviews | knowledge_version_id?, knowledge_relation_id?, quiz_id?, reviewer_id, decision (`claimed`,`changes_requested`,`rejected`,`approved`,`published`,`retired`), comment? | check exactly one target; index on each target. `quiz_id` is added by the Phase 4 migration |
+| content_reviews | knowledge_version_id?, knowledge_relation_id?, quiz_id?, reviewer_id, decision (`Claimed`,`ChangesRequested`,`Rejected`,`Approved`,`Published`,`Reopened`,`Retired`), comment? | check exactly one target; index on each |
+| content_settings | show_unreviewed (boolean) | single row (check on a fixed id); absent means off; changes are audited |
 
 `normalized_name` = lower-cased, unaccented, whitespace-collapsed. The creation screen also lists similar
 names and aliases to prevent duplicate concepts.
@@ -142,7 +142,7 @@ Maximum size 1 MB.
 
 | Table | Columns | Constraints and indexes |
 |---|---|---|
-| reference_sources | type (`book`,`journal_article`,`guideline`,`website`,`other`), title, authors `jsonb`, container_title?, publisher?, publication_year?, edition?, volume?, issue?, pages?, doi?, isbn?, url?, accessed_on?, license_name?, license_url?, usage_notes?, ai_use (`permitted`,`prohibited`,`unknown`), verified_by?, verified_at?, deleted_at? | unique lower(doi) when present; check at least one of doi, isbn, url, publisher; trigram GIN on title |
+| reference_sources | type (`Book`,`JournalArticle`,`Guideline`,`Website`,`Other`), title, normalized_title, authors `jsonb`, container_title?, publisher?, publication_year?, edition?, volume?, issue?, pages?, doi?, normalized_doi?, isbn?, url?, accessed_on?, license_name?, license_url?, usage_notes?, ai_use (`Unknown`,`Permitted`,`Prohibited`), created_by, verified_by?, verified_at?, deleted_at? | unique normalized_doi (live rows); check: at least one of doi, isbn, url, publisher; trigram GIN on normalized_title |
 | knowledge_references | knowledge_version_id, reference_source_id, locator?, note?, sort_order | unique (version, source, locator) with nulls not distinct |
 | media_assets | storage_provider, object_key, original_file_name, content_type, size_bytes, sha256, width?, height?, alt_text, caption?, license_name, license_url?, attribution, source_url?, uploaded_by, deleted_at? | unique object_key; index sha256 |
 | knowledge_version_media | knowledge_version_id, media_asset_id, sort_order, caption_override? | unique pair |
@@ -154,7 +154,7 @@ Maximum size 1 MB.
 | Table | Columns | Constraints and indexes |
 |---|---|---|
 | relation_types | code, label, inverse_label, description, is_symmetric, canonical_type_id? , color_token, is_active | unique code |
-| knowledge_relations | source_item_id, target_item_id, relation_type_id, context?, context_hash (generated), certainty (`established`,`context_dependent`,`uncertain`), evidence_note?, status, origin, created_by, contributor_ids `uuid[]`, approved_by?, approved_at?, published_at?, review_due_at?, replaces_relation_id? | check source <> target; partial unique (source, target, type, context_hash) where status in (Draft, Submitted, UnderReview, Approved); separate partial unique on the same columns where status = Published; indexes (source_item_id, status), (target_item_id, status), (relation_type_id); check approved_by not in contributor_ids |
+| knowledge_relations | source_item_id, target_item_id, relation_type_id, context?, context_key, certainty (`Established`,`ContextDependent`,`Uncertain`), evidence_note?, status, created_by, contributor_ids `uuid[]`, submitted_at?, approved_by?, approved_at?, published_at?, replaces_relation_id? | check source <> target; one open and one published row per (source, target, type, context_key); indexes (source, status), (target, status), type; checks: approver not a contributor, published rows are approved |
 | relation_references | knowledge_relation_id, reference_source_id, locator?, note? | unique (relation, source, locator) with nulls not distinct |
 
 **Direction rules** (applied by the application on write):
@@ -172,7 +172,7 @@ Learners see an edge only when the relation **and both items** are published and
 | Table | Columns | Constraints and indexes |
 |---|---|---|
 | learning_progress | user_id, knowledge_item_id, status (`in_progress`,`completed`), first_viewed_at, last_viewed_at, completed_at?, completed_version_id? | unique (user, item); index (user, status) |
-| learning_activities | user_id, activity_type (`lesson_viewed`,`lesson_completed`,`lesson_reopened`,`quiz_submitted`,`bookmark_added`), knowledge_item_id?, quiz_attempt_id?, occurred_at | index (user, occurred_at desc) |
+| learning_activities | user_id, type (`LessonViewed`,`LessonCompleted`,`LessonReopened`,`QuizSubmitted`,`BookmarkAdded`), knowledge_item_id?, quiz_attempt_id?, occurred_at | index (user, occurred_at desc) |
 | bookmarks | user_id, knowledge_item_id | unique pair |
 | notes | user_id, knowledge_item_id, body, deleted_at? | index (user, item) |
 | highlights | user_id, knowledge_version_id, field, block_id, start_offset, end_offset, quoted_text, color, comment? | check end > start; index (user, version) |
@@ -186,18 +186,18 @@ Learners see an edge only when the relation **and both items** are published and
 
 | Table | Columns | Constraints and indexes |
 |---|---|---|
-| quizzes | title, description?, topic_id?, status (`draft`,`submitted`,`published`,`archived`), pass_score_percent, time_limit_seconds?, max_attempts?, shuffle_questions, shuffle_options, origin, created_by, contributor_ids `uuid[]`, published_by?, published_at?, deleted_at? | index (topic_id, status); check published_by not in contributor_ids |
-| questions | quiz_id, knowledge_item_id?, type (`single_choice`,`multiple_choice`,`true_false`,`matching`,`fill_blank`), prompt, explanation, points, sort_order, settings `jsonb`, deleted_at? | check points > 0; index (quiz_id, sort_order) |
+| quizzes | title, description?, topic_id?, status (`Draft`,`Submitted`,`Published`,`Archived`), pass_score_percent, time_limit_seconds?, max_attempts?, shuffle_questions, shuffle_options, created_by, contributor_ids `uuid[]`, published_by?, published_at? | index (topic_id, status); check publisher not a contributor |
+| questions | quiz_id, knowledge_item_id?, type (`SingleChoice`,`MultipleChoice`,`TrueFalse`,`Matching`,`FillBlank`), prompt, explanation, points, sort_order | check points > 0; replaced as a set, past attempts keep snapshots |
 | quiz_options | question_id, text, match_id?, match_text?, is_correct, sort_order | unique match_id |
-| quiz_attempts | quiz_id, user_id, status (`in_progress`,`submitted`,`expired`), started_at, deadline_at?, submitted_at?, snapshot `jsonb`, score?, max_score?, passed? | partial unique (user, quiz) where status = in_progress; index (user, submitted_at desc) |
-| quiz_attempt_answers | quiz_attempt_id, question_id, response `jsonb`, is_correct?, points_awarded? | unique (attempt, question) |
+| quiz_attempts | quiz_id, user_id, status (`InProgress`,`Submitted`,`Expired`), started_at, deadline_at?, submitted_at?, snapshot `jsonb`, score?, max_score?, passed? | one in-progress attempt per user and quiz; index (user, started_at desc) |
+| quiz_attempt_answers | quiz_attempt_id, question_id (snapshot id, no foreign key), knowledge_item_id?, response `jsonb`, is_correct?, points_awarded?, points_possible | unique (attempt, question) |
 
 - `snapshot` freezes questions and answer key at start, so later edits never change past results. It is never returned before submission.
 - Matching: `match_id` is a separate random id for the right-hand side, so ids reveal nothing.
 - Fill-in-the-blank: accepted answers are options with `is_correct = true`, compared after trimming, case folding and whitespace collapsing.
 - Scoring: choice and true/false are all-or-nothing; matching and fill-blank award points per correct pair or blank (D8).
 - Publishing a quiz requires an explanation and a valid answer key per question, approved by a medical reviewer who did not write or edit it.
-- `contributor_ids` lists everyone who created or edited the record; it enforces the no-self-approval rule.
+- `contributor_ids` lists everyone who created or edited the record; it enforces the no-self-approval rule. A new draft copied from **unpublished** text inherits its contributors; one copied from published (already approved) text does not.
 
 ### Administration
 
@@ -211,16 +211,24 @@ Learners see an edge only when the relation **and both items** are published and
 
 ## 4. Search
 
-`search_vector` = weighted title (A), summary (B) and plain text of the content (C), built by the
-application at save time, using an `unaccent`-aware text search configuration. Name and alias lookup uses
-trigram similarity. Learner search joins only `current_published_version_id`.
+The application stores lower-cased, accent-free copies of title, summary and content text. PostgreSQL derives
+`search_vector` from them (weights A, B, C) with the language-neutral `simple` configuration, so no
+`unaccent` extension and no stemming are used. Learner search matches published versions, plus substrings of
+concept names and aliases. Duplicate suggestions use trigram similarity.
 
 ## 5. Migrations
 
-1. Phase 1: `Initial` — extensions, Identity, refresh tokens, audit_logs.
-2. Phase 2: taxonomy, knowledge, references, media, reviews.
-3. Phase 3: relation types, relations, relation references.
-4. Phase 4: learning and assessment.
+| Order | Migration | Contents | State |
+|---|---|---|---|
+| 1 | `InitialIdentity` | `pg_trgm`, Identity, refresh tokens, audit_logs | Applied |
+| 2 | `Specialties` | specialties, subjects, chapters, topics | Applied |
+| 3 | `References` | reference_sources, knowledge_references | Applied |
+| 4 | `Knowledge` | types, items, aliases, specialties, versions, reviews, topic_knowledge_items, remaining foreign keys | Applied |
+| 5 | `KnowledgeGraph` | relation types, relations, relation references; review records gain relationship and quiz targets | Applied |
+| 6 | `LearningAndAssessment` | quizzes, questions, options, attempts, answers, progress, activities, bookmarks, notes, highlights | Applied |
+| 7 | `IndexNames` | Names partial indexes after the rule they enforce | Applied |
+| 8 | `UnreviewedAccess` | Adds `content_settings` | Applied |
+| later | Media | | Planned |
 
 Each schema change ships with its EF migration and an update to this file. Migrations are applied by the
 `migrate` job, never automatically by a production API instance. Destructive changes need a backup step and

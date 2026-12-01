@@ -1,0 +1,71 @@
+name: medgraph
+
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: medgraph
+      POSTGRES_USER: medgraph_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in your environment file}
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?set DB_APP_PASSWORD in your environment file}
+    ports:
+      # 5433 avoids a PostgreSQL already installed on the host. Reachable from this machine only.
+      - "127.0.0.1:${DB_PORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./deployment/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP, so the temporary server used during initialisation does not count as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U medgraph_owner -d medgraph"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ${API_IMAGE:-medgraph-api}
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.api
+    command: ["--migrate"]
+    healthcheck:
+      disable: true
+    environment:
+      ConnectionStrings__Database: "Host=db;Database=medgraph;Username=medgraph_owner;Password=${DB_OWNER_PASSWORD}"
+      Database__ApplicationRole: medgraph_app
+      Seed__AdminEmail: ${ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${ADMIN_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: ${API_IMAGE:-medgraph-api}
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ConnectionStrings__Database: "Host=db;Database=medgraph;Username=medgraph_app;Password=${DB_APP_PASSWORD}"
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in your environment file}
+      Cors__AllowedOrigins__0: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      # The web service passes the client address on, for per-client rate limits.
+      ForwardedHeaders__Enabled: "true"
+      RateLimiting__AuthRequestsPerMinute: ${AUTH_REQUESTS_PER_MINUTE:-20}
+    ports:
+      - "127.0.0.1:${API_PORT:-5080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:-medgraph-web}
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
